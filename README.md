@@ -4,13 +4,13 @@
 
 **轻盈、精致、可扩展的 Windows 划词浮动工具栏（PopClip for Windows）**
 
-[![Version](https://img.shields.io/badge/version-v1.1-4F46E5?style=flat-square)](../../releases)
+[![Version](https://img.shields.io/badge/version-v1.2-4F46E5?style=flat-square)](../../releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20(x64)-0078D4?style=flat-square)](#下载与使用)
 [![Framework](https://img.shields.io/badge/.NET-10%20WPF-512BD4?style=flat-square)](#从源码构建)
 [![PopClip](https://img.shields.io/badge/PopClip-Compatible-10B981?style=flat-square)](#兼容-popclip-与插件扩展)
 [![License](https://img.shields.io/badge/license-MIT-64748B?style=flat-square)](LICENSE)
 
-[下载 v1.1 独立版](../../releases) · [核心特性](#核心特性) · [兼容 PopClip](#兼容-popclip-与插件扩展) · [从源码构建](#从源码构建)
+[下载 v1.2 独立版](../../releases) · [核心特性](#核心特性) · [兼容 PopClip](#兼容-popclip-与插件扩展) · [从源码构建](#从源码构建)
 
 <br />
 
@@ -126,7 +126,7 @@ dotnet run --project src/WinPopClip.App/WinPopClip.App.csproj
 dotnet publish src/WinPopClip.App/WinPopClip.App.csproj -c Release -r win-x64 --self-contained true `
   -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
   -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false `
-  -o dist/Selector-v1.0
+  -o dist/Selector-v1.2
 ```
 
 ---
