@@ -59,6 +59,7 @@ public sealed class SettingsService
                     loaded.ToolbarCustomWidth = ThemeResolver.ClampCustomWidth(loaded.ToolbarCustomWidth);
                     loaded.ToolbarCustomHeight = ThemeResolver.ClampCustomHeight(loaded.ToolbarCustomHeight);
                     loaded.ToolbarPopupDurationMs = ThemeResolver.ResolvePopupDurationMs(loaded.ToolbarPopupSpeed, loaded.ToolbarPopupDurationMs);
+                    loaded.ToolbarSelectionGapPx = ThemeResolver.ClampSelectionGapPx(loaded.ToolbarSelectionGapPx);
                     Settings = loaded;
                     if (migrated)
                     {

@@ -23,6 +23,7 @@ public sealed class GlobalInputHookService : IDisposable
     private readonly Func<ScreenPoint, bool> _isPointInsideToolbar;
     private readonly Func<AppSettings> _getSettings;
     private readonly Action<string>? _log;
+    private readonly Func<string?>? _getHitRectSummary;
 
     private readonly object _lifecycleLock = new();
     private Thread? _hookThread;
@@ -34,6 +35,7 @@ public sealed class GlobalInputHookService : IDisposable
     private volatile bool _running;
 
     private bool _isLeftButtonDown;
+    private bool _isPressedInsideToolbar;
     private bool _dragSawIBeam;
     private int _dragIBeamSamples;
     private IntPtr _downForegroundHwnd;
@@ -49,15 +51,18 @@ public sealed class GlobalInputHookService : IDisposable
     public event EventHandler<SelectionGestureEventArgs>? SelectionGestureCompleted;
     public event EventHandler<DismissEventArgs>? DismissRequested;
     public event EventHandler? DragStarted;
+    public event EventHandler<ScreenPoint>? ToolbarClickFallbackRequested;
 
     public GlobalInputHookService(
         Func<ScreenPoint, bool> isPointInsideToolbar,
         Func<AppSettings> getSettings,
-        Action<string>? log = null)
+        Action<string>? log = null,
+        Func<string?>? getHitRectSummary = null)
     {
         _isPointInsideToolbar = isPointInsideToolbar;
         _getSettings = getSettings;
         _log = log;
+        _getHitRectSummary = getHitRectSummary;
     }
 
     public void Start()
@@ -181,10 +186,17 @@ public sealed class GlobalInputHookService : IDisposable
                 case Win32Interop.WM_LBUTTONDOWN:
                     if (_isPointInsideToolbar(point))
                     {
+                        _isPressedInsideToolbar = true;
                         _isLeftButtonDown = false;
+                        _log?.Invoke($"[Hook] 浮窗内按下 ({point.X},{point.Y})");
                         break;
                     }
 
+                    if (_getHitRectSummary?.Invoke() is { } rectSummary)
+                    {
+                        _log?.Invoke($"[Hook] 浮窗外按下 ({point.X},{point.Y}) rect=[{rectSummary}]");
+                    }
+                    _isPressedInsideToolbar = false;
                     _isLeftButtonDown = true;
                     _leftDownPoint = point;
                     _dragSawIBeam = Win32Interop.IsCurrentCursorIBeam();
@@ -222,6 +234,20 @@ public sealed class GlobalInputHookService : IDisposable
                     break;
 
                 case Win32Interop.WM_LBUTTONUP:
+                    if (_isPressedInsideToolbar)
+                    {
+                        _isPressedInsideToolbar = false;
+                        if (_isPointInsideToolbar(point))
+                        {
+                            RaiseToolbarClickFallbackAsync(point);
+                        }
+                        else
+                        {
+                            _log?.Invoke($"[Hook] 浮窗内按下但浮窗外松开 ({point.X},{point.Y})");
+                        }
+                        break;
+                    }
+
                     if (!_isLeftButtonDown)
                     {
                         break;
@@ -309,6 +335,21 @@ public sealed class GlobalInputHookService : IDisposable
                 catch { }
             }, args);
         }
+    }
+
+    private void RaiseToolbarClickFallbackAsync(ScreenPoint point)
+    {
+        var handler = ToolbarClickFallbackRequested;
+        if (handler is null) return;
+
+        ThreadPool.UnsafeQueueUserWorkItem(state =>
+        {
+            try
+            {
+                handler.Invoke(this, (ScreenPoint)state!);
+            }
+            catch { }
+        }, point);
     }
 
     private void RaiseDismissAsync()

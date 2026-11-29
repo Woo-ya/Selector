@@ -140,8 +140,7 @@ public sealed partial class PluginContextMatcher
                 var passed = normalized switch
                 {
                     "" or "text" => true,
-                    "editable" => context.IsEditable,
-                    "paste" => context.IsEditable,
+                    "editable" or "paste" or "cut" => context.IsEditable,
                     "url" or "email" or "number" or "multiline" or "singleline" => false,
                     _ => true
                 };
@@ -177,6 +176,7 @@ public sealed partial class PluginContextMatcher
                 "email" => context.DetectedEmails.Count > 0,
                 "number" => !string.IsNullOrWhiteSpace(context.Text) && NumberRegex().IsMatch(context.TrimmedText),
                 "editable" => context.IsEditable,
+                "cut" => context.IsEditable && !string.IsNullOrWhiteSpace(context.Text),
                 "paste" => context.IsEditable && (!context.IsEmptyInputSummon || context.HasClipboardText),
                 "multiline" => !string.IsNullOrWhiteSpace(context.Text) && context.Text.Contains('\n'),
                 "singleline" => !string.IsNullOrWhiteSpace(context.Text) && !context.Text.Contains('\n'),

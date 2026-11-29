@@ -33,34 +33,50 @@ public static class SegmentedIndicator
 
         void Place(bool animate)
         {
-            if (owner.SelectedItem is not { } selected ||
-                owner.ItemContainerGenerator.ContainerFromItem(selected) is not FrameworkElement item ||
-                item.ActualWidth <= 0 ||
-                VisualTreeHelper.GetParent(block) is not UIElement area)
+            try
+            {
+                if (owner.SelectedItem is not { } selected ||
+                    owner.ItemContainerGenerator.ContainerFromItem(selected) is not FrameworkElement item ||
+                    item.ActualWidth <= 0 ||
+                    VisualTreeHelper.GetParent(block) is not UIElement area ||
+                    !area.IsAncestorOf(item))
+                {
+                    block.Visibility = Visibility.Hidden;
+                    placed = false;
+                    return;
+                }
+
+                var bounds = new Rect(item.TranslatePoint(default, area), item.RenderSize);
+                if (bounds.Width <= 0 || bounds.Height <= 0 || double.IsNaN(bounds.X) || double.IsNaN(bounds.Y))
+                {
+                    block.Visibility = Visibility.Hidden;
+                    placed = false;
+                    return;
+                }
+
+                clip.RadiusX = clip.RadiusY = block is Border border ? border.CornerRadius.TopLeft : 0;
+                block.Visibility = Visibility.Visible;
+
+                if (animate && placed && owner.IsVisible && SelectorMotion.Enabled)
+                {
+                    clip.BeginAnimation(
+                        RectangleGeometry.RectProperty,
+                        new RectAnimation(bounds, SelectorMotion.SegmentedSlideDuration)
+                        {
+                            EasingFunction = SelectorMotion.StandardEase
+                        });
+                    return;
+                }
+
+                clip.BeginAnimation(RectangleGeometry.RectProperty, null);
+                clip.Rect = bounds;
+                placed = true;
+            }
+            catch
             {
                 block.Visibility = Visibility.Hidden;
                 placed = false;
-                return;
             }
-
-            var bounds = new Rect(item.TranslatePoint(default, area), item.RenderSize);
-            clip.RadiusX = clip.RadiusY = block is Border border ? border.CornerRadius.TopLeft : 0;
-            block.Visibility = Visibility.Visible;
-
-            if (animate && placed && owner.IsVisible && SelectorMotion.Enabled)
-            {
-                clip.BeginAnimation(
-                    RectangleGeometry.RectProperty,
-                    new RectAnimation(bounds, SelectorMotion.SegmentedSlideDuration)
-                    {
-                        EasingFunction = SelectorMotion.StandardEase
-                    });
-                return;
-            }
-
-            clip.BeginAnimation(RectangleGeometry.RectProperty, null);
-            clip.Rect = bounds;
-            placed = true;
         }
 
         owner.Loaded += (_, _) => owner.Dispatcher.InvokeAsync(() => Place(false));

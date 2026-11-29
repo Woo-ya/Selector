@@ -492,6 +492,46 @@ internal static class Win32Interop
     public static extern bool GetCursorPos(out POINT lpPoint);
 
     [DllImport("user32.dll")]
+    public static extern IntPtr WindowFromPoint(POINT point);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);
+
+    private const uint GA_ROOT = 2;
+
+    /// <summary>
+    /// Resolves the process name (without .exe) of the window currently under the cursor,
+    /// ignoring Selector's own process so dragging a window picker over Settings stays clean.
+    /// </summary>
+    public static bool TryGetProcessNameAtCursor(out string processName, int ignorePid = 0)
+    {
+        processName = string.Empty;
+        if (!GetCursorPos(out var pt)) return false;
+
+        var hwnd = WindowFromPoint(pt);
+        if (hwnd == IntPtr.Zero) return false;
+
+        var root = GetAncestor(hwnd, GA_ROOT);
+        if (root != IntPtr.Zero) hwnd = root;
+
+        GetWindowThreadProcessId(hwnd, out var pid);
+        if (pid == 0 || (ignorePid != 0 && pid == ignorePid)) return false;
+
+        try
+        {
+            using var proc = System.Diagnostics.Process.GetProcessById((int)pid);
+            if (!string.IsNullOrWhiteSpace(proc.ProcessName))
+            {
+                processName = proc.ProcessName;
+                return true;
+            }
+        }
+        catch { }
+
+        return false;
+    }
+
+    [DllImport("user32.dll")]
     public static extern short GetAsyncKeyState(int vKey);
 
     [DllImport("user32.dll")]

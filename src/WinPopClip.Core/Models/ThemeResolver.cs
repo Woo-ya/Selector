@@ -17,6 +17,9 @@ public static class ThemeResolver
     public const int FastPopupDurationMs = 110;
     public const int StandardPopupDurationMs = 190;
     public const int SlowPopupDurationMs = 300;
+    public const int MinSelectionGapPx = 0;
+    public const int MaxSelectionGapPx = 32;
+    public const int DefaultSelectionGapPx = 6;
 
     public static ToolbarTheme ResolveEffectiveTheme(ToolbarTheme preference, bool systemPrefersDark)
     {
@@ -60,6 +63,7 @@ public static class ThemeResolver
     public static double ClampCustomHeight(double height) => Math.Clamp(Math.Round(height), MinCustomHeight, MaxCustomHeight);
 
     public static int ClampPopupDurationMs(int durationMs) => Math.Clamp(durationMs, MinPopupDurationMs, MaxPopupDurationMs);
+    public static int ClampSelectionGapPx(int gapPx) => Math.Clamp(gapPx, MinSelectionGapPx, MaxSelectionGapPx);
 
     public static int ResolvePopupDurationMs(ToolbarPopupSpeed speed, int customDurationMs) => speed switch
     {

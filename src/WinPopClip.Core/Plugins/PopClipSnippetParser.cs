@@ -542,11 +542,10 @@ public static partial class PopClipSnippetParser
                               ?? GetPlistString(rootMap, "description")
                               ?? "PopClip .popclipext 扩展";
 
-            Dictionary<string, object>? firstAction = null;
-            if (rootMap.TryGetValue("Actions", out var actionsObj) && actionsObj is List<object> actionList)
-            {
-                firstAction = actionList.OfType<Dictionary<string, object>>().FirstOrDefault();
-            }
+            var actionList = rootMap.TryGetValue("Actions", out var actionsObj) && actionsObj is List<object> rawActions
+                ? rawActions.OfType<Dictionary<string, object>>().ToList()
+                : new List<Dictionary<string, object>>();
+            var firstAction = actionList.FirstOrDefault();
 
             var actionMap = firstAction ?? rootMap;
             var title = GetPlistString(actionMap, "Title")
@@ -568,6 +567,27 @@ public static partial class PopClipSnippetParser
             if (reqs.Count == 0) reqs = GetPlistStringList(rootMap, "Requirements");
             if (reqs.Count == 0) reqs.Add("text");
 
+            // PopClip extensions like "Delete" define two Actions in Config.plist:
+            //   Action 0: Requirements=[paste], Regular Expression="(?s)^$" (empty editable field)
+            //   Action 1: Requirements=[cut] (selected text in editable field)
+            // Merge them into a single editable action so it works both on selected text and empty inputs.
+            if (actionList.Count > 1)
+            {
+                var allReqs = actionList
+                    .SelectMany(a => GetPlistStringList(a, "Requirements"))
+                    .Select(r => r.Trim().ToLowerInvariant())
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                if (allReqs.Contains("cut") && (allReqs.Contains("paste") || allReqs.Contains("editable")))
+                {
+                    reqs = new List<string> { "editable" };
+                    if (string.Equals(regex?.Trim(), "(?s)^$", StringComparison.Ordinal) ||
+                        string.Equals(regex?.Trim(), "^$", StringComparison.Ordinal))
+                    {
+                        regex = null;
+                    }
+                }
+            }
+
             var entitlements = GetPlistStringList(rootMap, "Entitlements");
             if (entitlements.Count == 0) entitlements = GetPlistStringList(actionMap, "Entitlements");
 
@@ -586,10 +606,7 @@ public static partial class PopClipSnippetParser
                            ?? GetPlistString(rootMap, "JavaScript")
                            ?? GetPlistString(actionMap, "javaScript")
                            ?? GetPlistString(rootMap, "javaScript");
-            var keyCombo = GetPlistString(actionMap, "Key Combo")
-                           ?? GetPlistString(rootMap, "Key Combo")
-                           ?? GetPlistString(actionMap, "keyCombo")
-                           ?? GetPlistString(rootMap, "keyCombo");
+            var keyComboJs = TryGetPlistKeyComboJs(actionMap) ?? TryGetPlistKeyComboJs(rootMap);
             var shellFile = GetPlistString(actionMap, "Shell Script File") ?? GetPlistString(rootMap, "Shell Script File");
             var shellInline = GetPlistString(actionMap, "Shell Script") ?? GetPlistString(rootMap, "Shell Script");
             var interpreter = GetPlistString(actionMap, "Script Interpreter")
@@ -601,7 +618,7 @@ public static partial class PopClipSnippetParser
                 string.IsNullOrWhiteSpace(url) &&
                 string.IsNullOrWhiteSpace(jsFile) &&
                 string.IsNullOrWhiteSpace(jsInline) &&
-                string.IsNullOrWhiteSpace(keyCombo) &&
+                string.IsNullOrWhiteSpace(keyComboJs) &&
                 string.IsNullOrWhiteSpace(shellFile) &&
                 string.IsNullOrWhiteSpace(shellInline))
             {
@@ -662,10 +679,10 @@ public static partial class PopClipSnippetParser
                 kind = PluginKind.JavaScript;
                 action.JavaScriptCode = jsInline;
             }
-            else if (!string.IsNullOrWhiteSpace(keyCombo))
+            else if (!string.IsNullOrWhiteSpace(keyComboJs))
             {
                 kind = PluginKind.JavaScript;
-                action.JavaScriptCode = $"popclip.pressKey({JsonSerializer.Serialize(keyCombo)});";
+                action.JavaScriptCode = keyComboJs;
             }
             else if (!string.IsNullOrWhiteSpace(url))
             {
@@ -758,6 +775,31 @@ public static partial class PopClipSnippetParser
                    ?? GetPlistString(localized, "zh")
                    ?? GetPlistString(localized, "en")
                    ?? localized.Values.OfType<string>().FirstOrDefault(v => !string.IsNullOrWhiteSpace(v))?.Trim();
+        }
+        return null;
+    }
+
+    private static string? TryGetPlistKeyComboJs(Dictionary<string, object> map)
+    {
+        foreach (var key in new[] { "Key Combo", "keyCombo" })
+        {
+            if (!map.TryGetValue(key, out var val)) continue;
+
+            if (val is string str && !string.IsNullOrWhiteSpace(str))
+            {
+                return $"popclip.pressKey({JsonSerializer.Serialize(str.Trim())});";
+            }
+
+            if (val is Dictionary<string, object> dict)
+            {
+                var rawCode = GetPlistString(dict, "keyCode") ?? GetPlistString(dict, "key code");
+                if (int.TryParse(rawCode, out var keyCode))
+                {
+                    var rawMods = GetPlistString(dict, "modifiers") ?? "0";
+                    _ = long.TryParse(rawMods, out var modifiers);
+                    return $"popclip.pressKey({keyCode}, {modifiers});";
+                }
+            }
         }
         return null;
     }

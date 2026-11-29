@@ -861,11 +861,90 @@ try
 
         await Task.CompletedTask;
     });
+
+    await RunTest("PopClip Delete extension (multi-action Config.plist + Key Combo dict) matches editable selections and executes backspace", async () =>
+    {
+        var delRoot = Path.Combine(tempDir, "delete_ext_test");
+        var delExtDir = Path.Combine(delRoot, "plugins", "delete.popclipext");
+        Directory.CreateDirectory(delExtDir);
+        File.WriteAllBytes(Path.Combine(delExtDir, "delete.png"), new byte[] { 137, 80, 78, 71 });
+        File.WriteAllText(Path.Combine(delExtDir, "Config.plist"), """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <plist version="1.0"><dict>
+              <key>Extension Name</key><dict><key>en</key><string>Delete</string></dict>
+              <key>Extension Description</key><string>Delete the selected text.</string>
+              <key>Extension Identifier</key><string>com.pilotmoon.popclip.extension.delete</string>
+              <key>Extension Image File</key><string>delete.png</string>
+              <key>Actions</key>
+              <array>
+                <dict>
+                  <key>Requirements</key><array><string>paste</string></array>
+                  <key>Regular Expression</key><string>(?s)^$</string>
+                  <key>Title</key><string>⌫</string>
+                  <key>Key Combo</key><dict><key>keyCode</key><integer>51</integer><key>modifiers</key><integer>0</integer></dict>
+                </dict>
+                <dict>
+                  <key>Requirements</key><array><string>cut</string></array>
+                  <key>Title</key><string>⌫</string>
+                  <key>Key Combo</key><dict><key>keyCode</key><integer>51</integer><key>modifiers</key><integer>0</integer></dict>
+                </dict>
+              </array>
+            </dict></plist>
+            """);
+
+        Assert(PopClipSnippetParser.TryParsePopClipExtFolder(delExtDir, out var delManifest, out var delErr) && delManifest is not null,
+            $"Delete Config.plist parse failed: {delErr}");
+        Assert(delManifest!.Action.JavaScriptCode == "popclip.pressKey(51, 0);",
+            $"Expected popclip.pressKey(51, 0); got {delManifest.Action.JavaScriptCode}");
+        Assert(delManifest.Regex is null && delManifest.Requirements.Contains("editable"),
+            $"Delete should merge into editable requirement without empty-only regex (reqs={string.Join(",", delManifest.Requirements)}, regex={delManifest.Regex})");
+
+        var matcher = new PluginContextMatcher();
+        var editableSel = new SelectionContext { Text = "hello", IsEditable = true };
+        var readOnlySel = new SelectionContext { Text = "hello", IsEditable = false };
+        var emptyInput = new SelectionContext { Text = string.Empty, IsEditable = true, IsEmptyInputSummon = true };
+        var deferredEditable = new SelectionContext { Text = string.Empty, IsEditable = true, IsDeferredCapture = true };
+
+        Assert(matcher.TryMatch(delManifest, matcher.EnrichContext(editableSel), out _), "Delete should match editable selected text");
+        Assert(!matcher.TryMatch(delManifest, matcher.EnrichContext(readOnlySel), out _), "Delete should NOT match read-only text");
+        Assert(matcher.TryMatch(delManifest, matcher.EnrichContext(emptyInput), out _), "Delete should match empty editable input");
+        Assert(matcher.TryMatch(delManifest, matcher.EnrichContext(deferredEditable), out _), "Delete should match editable DeferredCapture");
+
+        var host = new FakeHostEnvironment();
+        var engine = new PluginExecutionEngine(new IPluginExecutor[] { new JavaScriptExecutor() });
+        var execRes = await engine.ExecuteAsync(new PluginExecutionRequest
+        {
+            Plugin = delManifest,
+            Context = editableSel,
+            Options = new Dictionary<string, string>()
+        }, host);
+        Assert(execRes.Success, $"Delete execution failed: {execRes.ErrorMessage}");
+        Assert(host.SentKeyCombos.Count == 1 && host.SentKeyCombos[0].Key == "backspace" && host.SentKeyCombos[0].Modifiers.Count == 0,
+            $"Expected single backspace key combo (actual={host.SentKeyCombos.Count})");
+    });
 }
 finally
 {
     try { Directory.Delete(tempDir, recursive: true); } catch { }
 }
+
+    await RunTest("ToolbarPlacement resolves global default and case-insensitive per-app overrides", async () =>
+    {
+        var s = new AppSettings { ToolbarPlacement = ToolbarPlacement.Above };
+        s.AppToolbarPlacements["Doubao.exe"] = ToolbarPlacement.Below;
+
+        Assert(s.ResolvePlacementForProcess("Weixin") == ToolbarPlacement.Above, "Unconfigured process should follow global placement");
+        Assert(s.ResolvePlacementForProcess("doubao") == ToolbarPlacement.Below, "Configured process should match case-insensitively without .exe");
+        Assert(s.ResolvePlacementForProcess("Doubao.EXE") == ToolbarPlacement.Below, "Configured process should match with .exe suffix");
+
+        s.ToolbarPlacement = ToolbarPlacement.Below;
+        s.AppToolbarPlacements["Code"] = ToolbarPlacement.Above;
+        Assert(s.ResolvePlacementForProcess("notepad") == ToolbarPlacement.Below, "Global Below should apply to unconfigured processes");
+        Assert(s.ResolvePlacementForProcess("code") == ToolbarPlacement.Above, "Per-app Above should override global Below");
+        Assert(ThemeResolver.ClampSelectionGapPx(-5) == 0 && ThemeResolver.ClampSelectionGapPx(6) == 6 && ThemeResolver.ClampSelectionGapPx(50) == 32,
+            "ClampSelectionGapPx should clamp within [0, 32]");
+        await Task.CompletedTask;
+    });
 
 Console.WriteLine($"\nSummary: {passed} passed, {failed} failed.");
 return failed == 0 ? 0 : 1;

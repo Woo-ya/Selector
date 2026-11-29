@@ -45,6 +45,7 @@ public partial class FloatingToolbarWindow : Window
     private bool _lastPlacedBelow;
     private bool _isClosingAnimated;
     private int _animGeneration;
+    private int _invokedGeneration = -1;
 
     public event EventHandler<MatchedPlugin>? ActionInvoked;
     public event EventHandler<string>? ToastCopyRequested;
@@ -108,6 +109,85 @@ public partial class FloatingToolbarWindow : Window
         return pt.X >= rect.Left && pt.X <= rect.Right && pt.Y >= rect.Top && pt.Y <= rect.Bottom;
     }
 
+    public string? GetHitRectSummary() =>
+        _cachedHitRect is { } r ? $"{r.Left},{r.Top},{r.Right},{r.Bottom}" : null;
+
+    /// <summary>
+    /// Hook-assisted fallback for apps (such as Doubao) whose TOPMOST overlays or mouse capture
+    /// prevent WS_EX_NOACTIVATE WPF buttons from receiving Win32 MouseDown/MouseUp.
+    /// </summary>
+    public bool TryInvokeFallbackClickAtScreenPoint(ScreenPoint screenPoint, out string? actionName, out string? failReason)
+    {
+        actionName = null;
+        failReason = null;
+        if (!IsVisible || _isClosingAnimated)
+        {
+            failReason = $"hidden(vis={IsVisible},closing={_isClosingAnimated})";
+            return false;
+        }
+        if (_invokedGeneration == _animGeneration)
+        {
+            failReason = null; // Normal WPF click already handled this show generation
+            return false;
+        }
+
+        Point localPt;
+        try
+        {
+            localPt = PointFromScreen(new Point(screenPoint.X, screenPoint.Y));
+        }
+        catch (Exception ex)
+        {
+            failReason = $"PointFromScreen:{ex.Message}";
+            return false;
+        }
+
+        if (ActionsContainer.Visibility == Visibility.Visible)
+        {
+            foreach (UIElement child in ActionsHostGrid.Children)
+            {
+                if (child is not Panel panel) continue;
+                foreach (UIElement item in panel.Children)
+                {
+                    if (item is not Button btn || btn.Tag is not MatchedPlugin matched || !btn.IsVisible) continue;
+                    var bounds = btn.TransformToAncestor(this).TransformBounds(new Rect(0, 0, btn.ActualWidth, btn.ActualHeight));
+                    bounds.Inflate(2.0, 2.0);
+                    if (bounds.Contains(localPt))
+                    {
+                        _invokedGeneration = _animGeneration;
+                        actionName = matched.Plugin.Name;
+                        ActionInvoked?.Invoke(this, matched);
+                        return true;
+                    }
+                }
+            }
+            failReason = $"no_btn_hit(local={localPt.X:F0},{localPt.Y:F0},win={ActualWidth:F0}x{ActualHeight:F0})";
+        }
+        else if (ToastBorder.Visibility == Visibility.Visible &&
+                 ToastCopyButton.Visibility == Visibility.Visible &&
+                 !string.IsNullOrEmpty(_currentToastText))
+        {
+            var bounds = ToastCopyButton.TransformToAncestor(this)
+                .TransformBounds(new Rect(0, 0, ToastCopyButton.ActualWidth, ToastCopyButton.ActualHeight));
+            bounds.Inflate(2.0, 2.0);
+            if (bounds.Contains(localPt))
+            {
+                _invokedGeneration = _animGeneration;
+                actionName = "复制提示";
+                ToastCopyRequested?.Invoke(this, _currentToastText);
+                HideToolbar(immediate: true);
+                return true;
+            }
+            failReason = $"no_toast_hit(local={localPt.X:F0},{localPt.Y:F0})";
+        }
+        else
+        {
+            failReason = "no_visible_container";
+        }
+
+        return false;
+    }
+
     private void UpdateCachedHitRect(double leftPx, double topPx, double widthPx, double heightPx)
     {
         if (_hwnd != IntPtr.Zero && Win32Interop.GetWindowRect(_hwnd, out var rect) && rect.Width > 0 && rect.Height > 0)
@@ -168,7 +248,12 @@ public partial class FloatingToolbarWindow : Window
         _currentEffectiveTheme = effectiveTheme;
 
         RenderActionsContent(actions, settings, effectiveTheme);
-        PrepareAndPosition(context.SelectionBounds, context.AnchorPoint, showPointer: true, animate: true);
+        PrepareAndPosition(
+            context.SelectionBounds,
+            context.AnchorPoint,
+            showPointer: true,
+            animate: true,
+            preferredPlacement: settings.ResolvePlacementForProcess(context.ProcessName));
     }
 
     /// <summary>
@@ -188,7 +273,12 @@ public partial class FloatingToolbarWindow : Window
             RenderActionsContent(_lastActions, settings, effectiveTheme);
             if (_lastContext is not null)
             {
-                PrepareAndPosition(_lastContext.SelectionBounds, _lastContext.AnchorPoint, showPointer: true, animate: false);
+                PrepareAndPosition(
+                    _lastContext.SelectionBounds,
+                    _lastContext.AnchorPoint,
+                    showPointer: true,
+                    animate: false,
+                    preferredPlacement: settings.ResolvePlacementForProcess(_lastContext.ProcessName));
             }
         }
     }
@@ -628,6 +718,7 @@ public partial class FloatingToolbarWindow : Window
 
         var btn = new Button
         {
+            Tag = matched,
             Content = contentPanel,
             ToolTip = string.IsNullOrWhiteSpace(matched.Plugin.Description)
                 ? matched.Plugin.Name
@@ -643,7 +734,31 @@ public partial class FloatingToolbarWindow : Window
             Template = BuildSelectablePillTemplate(Brushes.Transparent, hoverBg, btnRadius)
         };
 
-        btn.Click += (_, _) => ActionInvoked?.Invoke(this, matched);
+        var invoked = false;
+        var showGen = _animGeneration;
+        void InvokeOnce()
+        {
+            if (invoked) return;
+            invoked = true;
+            _invokedGeneration = showGen;
+            ActionInvoked?.Invoke(this, matched);
+        }
+
+        btn.Click += (_, _) => InvokeOnce();
+        // Fallback for WS_EX_NOACTIVATE windows when an external app (e.g. Doubao) interrupts WPF mouse capture
+        // between MouseDown and MouseUp, causing Button.Click to be silently dropped.
+        var pressedInside = false;
+        btn.PreviewMouseLeftButtonDown += (_, _) => { pressedInside = true; };
+        btn.PreviewMouseLeftButtonUp += (_, e) =>
+        {
+            if (!pressedInside) return;
+            pressedInside = false;
+            var pt = e.GetPosition(btn);
+            if (pt.X >= 0 && pt.Y >= 0 && pt.X <= btn.ActualWidth && pt.Y <= btn.ActualHeight)
+            {
+                Dispatcher.InvokeAsync(InvokeOnce, DispatcherPriority.Input);
+            }
+        };
         return btn;
     }
 
@@ -678,7 +793,12 @@ public partial class FloatingToolbarWindow : Window
         return template;
     }
 
-    private void PrepareAndPosition(ScreenRect? selectionBounds, ScreenPoint anchorPoint, bool showPointer, bool animate)
+    private void PrepareAndPosition(
+        ScreenRect? selectionBounds,
+        ScreenPoint anchorPoint,
+        bool showPointer,
+        bool animate,
+        ToolbarPlacement preferredPlacement = ToolbarPlacement.Above)
     {
         BeginAnimation(OpacityProperty, null);
         if (!IsVisible)
@@ -706,19 +826,41 @@ public partial class FloatingToolbarWindow : Window
 
         var workArea = Win32Interop.GetWorkAreaForPoint((int)targetX, (int)topRefY);
 
-        var gapPx = 6 * dpiScaleY;
+        var gapPx = ThemeResolver.ClampSelectionGapPx(_lastSettings?.ToolbarSelectionGapPx ?? ThemeResolver.DefaultSelectionGapPx) * dpiScaleY;
+        // RootGrid has an outer transparent margin (16 DIPs) for DropShadowEffect; subtract it so
+        // gapPx=0 places the visible pointer tip flush against the selection edge instead of 16+ px away.
+        var shadowTopPx = RootGrid.Margin.Top * dpiScaleY;
+        var shadowBottomPx = RootGrid.Margin.Bottom * dpiScaleY;
         var desiredLeftPx = targetX - winWidthPx / 2.0;
-        var desiredTopPx = topRefY - winHeightPx - gapPx;
-        var placedBelow = false;
+        double desiredTopPx;
+        bool placedBelow;
 
-        if (desiredTopPx < workArea.Top + 4)
+        if (preferredPlacement == ToolbarPlacement.Below)
         {
-            desiredTopPx = bottomRefY + gapPx;
+            desiredTopPx = bottomRefY - shadowTopPx + gapPx;
             placedBelow = true;
+            if (desiredTopPx + winHeightPx - shadowBottomPx > workArea.Bottom - 4)
+            {
+                desiredTopPx = topRefY - winHeightPx + shadowBottomPx - gapPx;
+                placedBelow = false;
+            }
+        }
+        else
+        {
+            desiredTopPx = topRefY - winHeightPx + shadowBottomPx - gapPx;
+            placedBelow = false;
+            if (desiredTopPx + shadowTopPx < workArea.Top + 4)
+            {
+                desiredTopPx = bottomRefY - shadowTopPx + gapPx;
+                placedBelow = true;
+            }
         }
 
         desiredLeftPx = Math.Clamp(desiredLeftPx, workArea.Left + 4, Math.Max(workArea.Left + 4, workArea.Right - winWidthPx - 4));
-        desiredTopPx = Math.Clamp(desiredTopPx, workArea.Top + 4, Math.Max(workArea.Top + 4, workArea.Bottom - winHeightPx - 4));
+        desiredTopPx = Math.Clamp(
+            desiredTopPx,
+            workArea.Top + 4 - shadowTopPx,
+            Math.Max(workArea.Top + 4 - shadowTopPx, workArea.Bottom - winHeightPx + shadowBottomPx - 4));
         _lastPlacedBelow = placedBelow;
 
         if (showPointer)
@@ -740,11 +882,32 @@ public partial class FloatingToolbarWindow : Window
             Win32Interop.SetWindowPos(
                 _hwnd,
                 Win32Interop.HWND_TOPMOST,
-                0, 0, 0, 0,
-                Win32Interop.SWP_NOMOVE | Win32Interop.SWP_NOSIZE | Win32Interop.SWP_NOACTIVATE | Win32Interop.SWP_SHOWWINDOW);
+                (int)Math.Round(desiredLeftPx),
+                (int)Math.Round(desiredTopPx),
+                0, 0,
+                Win32Interop.SWP_NOSIZE | Win32Interop.SWP_NOACTIVATE | Win32Interop.SWP_SHOWWINDOW);
+
+            // Apps like Doubao can raise their own TOPMOST selection bar shortly after mouse-up.
+            // Re-assert TOPMOST at 80ms and 220ms so Selector remains clickable above it.
+            var gen = _animGeneration;
+            Dispatcher.InvokeAsync(async () =>
+            {
+                foreach (var waitMs in new[] { 80, 140 })
+                {
+                    await Task.Delay(waitMs);
+                    if (gen != _animGeneration || !IsVisible || _isClosingAnimated || _hwnd == IntPtr.Zero) return;
+                    Win32Interop.SetWindowPos(
+                        _hwnd,
+                        Win32Interop.HWND_TOPMOST,
+                        0, 0, 0, 0,
+                        Win32Interop.SWP_NOMOVE | Win32Interop.SWP_NOSIZE | Win32Interop.SWP_NOACTIVATE);
+                    RefreshCachedHitRectFromHwnd();
+                }
+            });
         }
 
         UpdateCachedHitRect(desiredLeftPx, desiredTopPx, winWidthPx, winHeightPx);
+        RefreshCachedHitRectFromHwnd();
 
         var openMs = ResolveConfiguredPopupDurationMs();
         if (animate && SelectorMotion.Enabled && openMs > 0)
@@ -797,6 +960,7 @@ public partial class FloatingToolbarWindow : Window
     {
         if (!string.IsNullOrEmpty(_currentToastText))
         {
+            _invokedGeneration = _animGeneration;
             ToastCopyRequested?.Invoke(this, _currentToastText);
             HideToolbar(immediate: true);
         }

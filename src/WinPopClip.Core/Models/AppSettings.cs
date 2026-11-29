@@ -54,6 +54,13 @@ public enum ToolbarPopupSpeed
     Custom
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum ToolbarPlacement
+{
+    Above,
+    Below
+}
+
 public sealed class PluginStateOverride
 {
     public bool Enabled { get; set; } = true;
@@ -89,6 +96,39 @@ public sealed class AppSettings
     public double ToolbarCustomHeight { get; set; } = 46;
     public ToolbarPopupSpeed ToolbarPopupSpeed { get; set; } = ToolbarPopupSpeed.Fast;
     public int ToolbarPopupDurationMs { get; set; } = ThemeResolver.FastPopupDurationMs;
+    public ToolbarPlacement ToolbarPlacement { get; set; } = ToolbarPlacement.Above;
+    public int ToolbarSelectionGapPx { get; set; } = ThemeResolver.DefaultSelectionGapPx;
+
+    /// <summary>Per-process floating toolbar placement overrides (process name without .exe -> Above/Below).</summary>
+    public Dictionary<string, ToolbarPlacement> AppToolbarPlacements { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public ToolbarPlacement ResolvePlacementForProcess(string? processName)
+    {
+        if (!string.IsNullOrWhiteSpace(processName) && AppToolbarPlacements is { Count: > 0 })
+        {
+            var normalized = NormalizeProcessName(processName);
+            if (AppToolbarPlacements.TryGetValue(normalized, out var specific))
+            {
+                return specific;
+            }
+            foreach (var kv in AppToolbarPlacements)
+            {
+                if (string.Equals(NormalizeProcessName(kv.Key), normalized, StringComparison.OrdinalIgnoreCase))
+                {
+                    return kv.Value;
+                }
+            }
+        }
+        return ToolbarPlacement;
+    }
+
+    public static string NormalizeProcessName(string? name)
+    {
+        var trimmed = (name ?? string.Empty).Trim();
+        return trimmed.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+            ? trimmed[..^4]
+            : trimmed;
+    }
 
     /// <summary>Backward-compatible convenience property synced with DisplayMode.</summary>
     [JsonIgnore]

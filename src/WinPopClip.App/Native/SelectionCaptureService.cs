@@ -36,7 +36,7 @@ public sealed class SelectionCaptureService
     /// </summary>
     private static readonly HashSet<string> DeferredCaptureApps = new(StringComparer.OrdinalIgnoreCase)
     {
-        "WeChat", "Weixin", "WeChatAppEx", "QQ"
+        "WeChat", "Weixin", "WeChatAppEx", "QQ", "Doubao"
     };
 
     public static bool IsDeferredCaptureEligibleApp(string processName)

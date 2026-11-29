@@ -402,12 +402,86 @@
                                             </StackPanel>
                                         </controls:SettingsCard>
 
-                                        <controls:SettingsCard Icon="{StaticResource Glyph.Shield}" Header="排除应用进程" Description="在这些进程中永不弹出浮窗（逗号分隔，不含 .exe）">
-                                            <TextBox x:Name="ExcludedAppsBox" Width="310" />
+                                        <controls:SettingsCard Icon="{StaticResource Glyph.Shield}" Header="排除应用进程" Description="在这些进程中永不弹出浮窗（拖拽准星识别窗口或手动输入，逗号分隔，不含 .exe）">
+                                            <StackPanel HorizontalAlignment="Right">
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                    <Border x:Name="ExcludedAppsPickerTarget"
+                                                            Width="30"
+                                                            Height="28"
+                                                            CornerRadius="6"
+                                                            Margin="0,0,8,0"
+                                                            Background="{DynamicResource CardBrush}"
+                                                            BorderBrush="{DynamicResource ControlBorderBrush}"
+                                                            BorderThickness="1"
+                                                            Cursor="Cross"
+                                                            ToolTip="按住鼠标左键拖拽到目标应用窗口上松开，自动加入排除列表"
+                                                            PreviewMouseLeftButtonDown="OnListPickerMouseDown"
+                                                            PreviewMouseMove="OnListPickerMouseMove"
+                                                            PreviewMouseLeftButtonUp="OnListPickerMouseUp"
+                                                            LostMouseCapture="OnListPickerLostCapture">
+                                                        <Path Data="M12,3 A9,9 0 1,0 12,21 A9,9 0 1,0 12,3 Z M12,1 L12,6 M12,18 L12,23 M1,12 L6,12 M18,12 L23,12 M12,10.5 A1.5,1.5 0 1,0 12,13.5 A1.5,1.5 0 1,0 12,10.5 Z"
+                                                              Stroke="{DynamicResource TextPrimaryBrush}"
+                                                              StrokeThickness="1.6"
+                                                              Width="16"
+                                                              Height="16"
+                                                              Stretch="Uniform"
+                                                              HorizontalAlignment="Center"
+                                                              VerticalAlignment="Center" />
+                                                    </Border>
+                                                    <TextBox x:Name="ExcludedAppsBox"
+                                                             Width="272"
+                                                             MinHeight="28"
+                                                             VerticalContentAlignment="Center"
+                                                             ToolTip="逗号分隔，不含 .exe；也可拖拽左侧准星识别窗口" />
+                                                </StackPanel>
+                                                <TextBlock x:Name="ExcludedAppsPickerHint"
+                                                           Text="提示：拖拽准星到目标窗口，自动标记并加入排除列表"
+                                                           FontSize="11"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           HorizontalAlignment="Right"
+                                                           Margin="0,5,0,0" />
+                                            </StackPanel>
                                         </controls:SettingsCard>
 
-                                        <controls:SettingsCard Icon="{StaticResource Glyph.Code}" Header="终端禁回退名单" Description="以下终端进程禁用 Ctrl+C 回退（仅走 UIA），避免中断运行中的命令">
-                                            <TextBox x:Name="ClipboardBlockedAppsBox" Width="310" />
+                                        <controls:SettingsCard Icon="{StaticResource Glyph.Code}" Header="终端禁回退名单" Description="以下终端进程禁用 Ctrl+C 回退（仅走 UIA），避免中断运行中的命令（可拖拽准星识别窗口）">
+                                            <StackPanel HorizontalAlignment="Right">
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                    <Border x:Name="ClipboardBlockedPickerTarget"
+                                                            Width="30"
+                                                            Height="28"
+                                                            CornerRadius="6"
+                                                            Margin="0,0,8,0"
+                                                            Background="{DynamicResource CardBrush}"
+                                                            BorderBrush="{DynamicResource ControlBorderBrush}"
+                                                            BorderThickness="1"
+                                                            Cursor="Cross"
+                                                            ToolTip="按住鼠标左键拖拽到目标终端窗口上松开，自动加入禁回退名单"
+                                                            PreviewMouseLeftButtonDown="OnListPickerMouseDown"
+                                                            PreviewMouseMove="OnListPickerMouseMove"
+                                                            PreviewMouseLeftButtonUp="OnListPickerMouseUp"
+                                                            LostMouseCapture="OnListPickerLostCapture">
+                                                        <Path Data="M12,3 A9,9 0 1,0 12,21 A9,9 0 1,0 12,3 Z M12,1 L12,6 M12,18 L12,23 M1,12 L6,12 M18,12 L23,12 M12,10.5 A1.5,1.5 0 1,0 12,13.5 A1.5,1.5 0 1,0 12,10.5 Z"
+                                                              Stroke="{DynamicResource TextPrimaryBrush}"
+                                                              StrokeThickness="1.6"
+                                                              Width="16"
+                                                              Height="16"
+                                                              Stretch="Uniform"
+                                                              HorizontalAlignment="Center"
+                                                              VerticalAlignment="Center" />
+                                                    </Border>
+                                                    <TextBox x:Name="ClipboardBlockedAppsBox"
+                                                             Width="272"
+                                                             MinHeight="28"
+                                                             VerticalContentAlignment="Center"
+                                                             ToolTip="逗号分隔，不含 .exe；也可拖拽左侧准星识别窗口" />
+                                                </StackPanel>
+                                                <TextBlock x:Name="ClipboardBlockedPickerHint"
+                                                           Text="提示：拖拽准星到目标窗口，自动标记并加入禁回退名单"
+                                                           FontSize="11"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           HorizontalAlignment="Right"
+                                                           Margin="0,5,0,0" />
+                                            </StackPanel>
                                         </controls:SettingsCard>
 
                                         <Button Style="{StaticResource AccentButtonStyle}" Content="保存过滤与数值设置" Margin="0,12,0,0" Padding="18,6,18,7" HorizontalAlignment="Left" Click="OnSaveGeneralFieldsClick" />
@@ -422,7 +496,7 @@
                                             <TextBlock Text="外观设置" Style="{StaticResource TitleTextStyle}" />
                                         </StackPanel>
 
-                                        <!-- Live WYSIWYG Preview Stage (GPU BitmapCache + RadialGradient orbs for 60fps zero-stutter scrolling) -->
+                                        <!-- Live WYSIWYG Preview Stage (cache only static radial orbs so animated preview pill never stalls D3D) -->
                                         <Border x:Name="PreviewStageBackdrop"
                                                 MinHeight="138"
                                                 CornerRadius="10"
@@ -430,33 +504,34 @@
                                                 BorderThickness="1"
                                                 Margin="0,0,0,16"
                                                 ClipToBounds="True"
-                                                Padding="16,14"
-                                                CacheMode="BitmapCache">
+                                                Padding="16,14">
                                             <Grid>
-                                                <Ellipse Width="280" Height="280" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-85,-115,0,0" IsHitTestVisible="False">
-                                                    <Ellipse.Fill>
-                                                        <RadialGradientBrush>
-                                                            <GradientStop Color="#4D4F46E5" Offset="0" />
-                                                            <GradientStop Color="#004F46E5" Offset="1" />
-                                                        </RadialGradientBrush>
-                                                    </Ellipse.Fill>
-                                                </Ellipse>
-                                                <Ellipse Width="300" Height="300" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="50,0,0,-135" IsHitTestVisible="False">
-                                                    <Ellipse.Fill>
-                                                        <RadialGradientBrush>
-                                                            <GradientStop Color="#3DA855F7" Offset="0" />
-                                                            <GradientStop Color="#00A855F7" Offset="1" />
-                                                        </RadialGradientBrush>
-                                                    </Ellipse.Fill>
-                                                </Ellipse>
-                                                <Ellipse Width="240" Height="240" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-100,-70,0" IsHitTestVisible="False">
-                                                    <Ellipse.Fill>
-                                                        <RadialGradientBrush>
-                                                            <GradientStop Color="#380EA5E9" Offset="0" />
-                                                            <GradientStop Color="#000EA5E9" Offset="1" />
-                                                        </RadialGradientBrush>
-                                                    </Ellipse.Fill>
-                                                </Ellipse>
+                                                <Grid CacheMode="BitmapCache" IsHitTestVisible="False">
+                                                    <Ellipse Width="280" Height="280" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-85,-115,0,0">
+                                                        <Ellipse.Fill>
+                                                            <RadialGradientBrush>
+                                                                <GradientStop Color="#4D4F46E5" Offset="0" />
+                                                                <GradientStop Color="#004F46E5" Offset="1" />
+                                                            </RadialGradientBrush>
+                                                        </Ellipse.Fill>
+                                                    </Ellipse>
+                                                    <Ellipse Width="300" Height="300" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="50,0,0,-135">
+                                                        <Ellipse.Fill>
+                                                            <RadialGradientBrush>
+                                                                <GradientStop Color="#3DA855F7" Offset="0" />
+                                                                <GradientStop Color="#00A855F7" Offset="1" />
+                                                            </RadialGradientBrush>
+                                                        </Ellipse.Fill>
+                                                    </Ellipse>
+                                                    <Ellipse Width="240" Height="240" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-100,-70,0">
+                                                        <Ellipse.Fill>
+                                                            <RadialGradientBrush>
+                                                                <GradientStop Color="#380EA5E9" Offset="0" />
+                                                                <GradientStop Color="#000EA5E9" Offset="1" />
+                                                            </RadialGradientBrush>
+                                                        </Ellipse.Fill>
+                                                    </Ellipse>
+                                                </Grid>
 
                                                 <StackPanel x:Name="PreviewPillContainer" HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
                                                     <StackPanel.RenderTransform>
@@ -633,6 +708,97 @@
                                                             ToolTip="在上方预览区重放当前弹出动画"
                                                             Click="OnReplayPopupPreviewClick" />
                                                 </StackPanel>
+                                            </StackPanel>
+                                        </controls:SettingsCard>
+
+                                        <controls:SettingsCard Icon="{StaticResource Glyph.Expand}" Header="浮窗弹出位置与间距" Description="选择划词后浮窗默认在选区上方还是下方弹出（接近屏幕边缘时自动避让），并调节浮窗与选中文字的垂直距离（0 ~ 32 px，双击数值恢复 6 px）">
+                                            <StackPanel HorizontalAlignment="Right">
+                                                <ListBox x:Name="ToolbarPlacementSegmented"
+                                                         Style="{StaticResource SegmentedStyle}"
+                                                         HorizontalAlignment="Right"
+                                                         SelectionChanged="OnToolbarPlacementSegmentedChanged">
+                                                    <ListBoxItem Tag="Above" Content="上方弹出" />
+                                                    <ListBoxItem Tag="Below" Content="下方弹出" />
+                                                </ListBox>
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="与文字间距" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                    <Slider x:Name="SelectionGapSlider"
+                                                            Width="160"
+                                                            Minimum="0"
+                                                            Maximum="32"
+                                                            TickFrequency="1"
+                                                            IsSnapToTickEnabled="True"
+                                                            VerticalAlignment="Center"
+                                                            ValueChanged="OnSelectionGapChanged" />
+                                                    <TextBlock x:Name="SelectionGapValueText"
+                                                               Text="6 px"
+                                                               Width="48"
+                                                               TextAlignment="Right"
+                                                               FontSize="12.5"
+                                                               FontWeight="SemiBold"
+                                                               VerticalAlignment="Center"
+                                                               Cursor="Hand"
+                                                               ToolTip="双击恢复默认间距 (6 px)"
+                                                               MouseLeftButtonDown="OnSelectionGapValueMouseDown" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </controls:SettingsCard>
+
+                                        <controls:SettingsCard Icon="{StaticResource Glyph.Settings}" Header="特定应用弹出位置" Description="按住准星拖拽到目标软件窗口松开即可自动识别进程名（也可手动输入，无需 .exe）">
+                                            <StackPanel HorizontalAlignment="Right">
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                    <Border x:Name="WindowPickerTarget"
+                                                            Width="30"
+                                                            Height="28"
+                                                            CornerRadius="6"
+                                                            Margin="0,0,8,0"
+                                                            Background="{DynamicResource CardBrush}"
+                                                            BorderBrush="{DynamicResource ControlBorderBrush}"
+                                                            BorderThickness="1"
+                                                            Cursor="Cross"
+                                                            ToolTip="按住鼠标左键拖拽到目标应用窗口上松开，自动获取进程名（AltSnap 选窗方式）"
+                                                            PreviewMouseLeftButtonDown="OnWindowPickerMouseDown"
+                                                            PreviewMouseMove="OnWindowPickerMouseMove"
+                                                            PreviewMouseLeftButtonUp="OnWindowPickerMouseUp"
+                                                            LostMouseCapture="OnWindowPickerLostCapture">
+                                                        <Path Data="M12,3 A9,9 0 1,0 12,21 A9,9 0 1,0 12,3 Z M12,1 L12,6 M12,18 L12,23 M1,12 L6,12 M18,12 L23,12 M12,10.5 A1.5,1.5 0 1,0 12,13.5 A1.5,1.5 0 1,0 12,10.5 Z"
+                                                              Stroke="{DynamicResource TextPrimaryBrush}"
+                                                              StrokeThickness="1.6"
+                                                              Width="16"
+                                                              Height="16"
+                                                              Stretch="Uniform"
+                                                              HorizontalAlignment="Center"
+                                                              VerticalAlignment="Center" />
+                                                    </Border>
+                                                    <TextBox x:Name="AppPlacementProcessBox"
+                                                             Width="132"
+                                                             MinHeight="28"
+                                                             VerticalContentAlignment="Center"
+                                                             ToolTip="输入进程名，如 Doubao、Weixin、Code" />
+                                                    <ListBox x:Name="AppPlacementDirectionSegmented"
+                                                             Style="{StaticResource SegmentedStyle}"
+                                                             Margin="8,0,0,0"
+                                                             SelectedIndex="1">
+                                                        <ListBoxItem Tag="Above" Content="上方" />
+                                                        <ListBoxItem Tag="Below" Content="下方" />
+                                                    </ListBox>
+                                                    <Button Style="{StaticResource SubtleButtonStyle}"
+                                                            Content="添加"
+                                                            MinHeight="28"
+                                                            Padding="12,3"
+                                                            Margin="8,0,0,0"
+                                                            Click="OnAddAppPlacementClick" />
+                                                </StackPanel>
+                                                <TextBlock x:Name="WindowPickerHintText"
+                                                           Text="提示：按住左侧准星拖拽到目标窗口上松开，自动填入进程名"
+                                                           FontSize="11"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           HorizontalAlignment="Right"
+                                                           Margin="0,5,0,0" />
+                                                <WrapPanel x:Name="AppPlacementRulesPanel"
+                                                           HorizontalAlignment="Right"
+                                                           MaxWidth="440"
+                                                           Margin="0,6,0,0" />
                                             </StackPanel>
                                         </controls:SettingsCard>
                                     </StackPanel>

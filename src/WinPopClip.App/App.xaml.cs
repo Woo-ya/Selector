@@ -27,6 +27,14 @@ public partial class App : Application
         base.OnStartup(e);
 
         _diagnostics = new DiagnosticsLog();
+        DispatcherUnhandledException += (_, args) =>
+        {
+            _diagnostics?.Write($"[致命异常] UI 线程未处理异常: {args.Exception}");
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            _diagnostics?.Write($"[致命异常] AppDomain 未处理异常: {args.ExceptionObject}");
+        };
         _settingsService = new SettingsService();
         _themeService = new ThemeService(_settingsService, _diagnostics);
 
@@ -108,7 +116,16 @@ public partial class App : Application
 
         if (!startMinimized)
         {
-            OpenSettingsWindow();
+            string? initialPage = null;
+            for (var i = 0; i + 1 < e.Args.Length; i++)
+            {
+                if (e.Args[i].Equals("--page", StringComparison.OrdinalIgnoreCase))
+                {
+                    initialPage = e.Args[i + 1];
+                    break;
+                }
+            }
+            OpenSettingsWindow(initialPage);
         }
     }
 

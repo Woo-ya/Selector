@@ -216,48 +216,55 @@ public partial class SettingsWindow : Window
 
     private void NavigateToPage(string pageKey)
     {
-        var wasOnOverview = _activePage is null;
-        if (_activePage == pageKey) return;
-
-        _navGeneration++;
-        var oldIndex = _activePage is null ? -1 : Array.FindIndex(SubPages, p => p.Key == _activePage);
-        var newIndex = Array.FindIndex(SubPages, p => p.Key == pageKey);
-        _activePage = pageKey;
-
-        ShowOnlySubpage(pageKey);
-        RebuildStackEdgeTabs(pageKey);
-        SheetHost.IsHitTestVisible = true;
-
-        if (wasOnOverview)
+        try
         {
-            SheetHost.Visibility = Visibility.Visible;
-            if (SelectorMotion.Enabled)
-            {
-                var dur = SelectorMotion.PageTransitionDuration;
-                var ease = SelectorMotion.CubicOutEase;
+            var wasOnOverview = _activePage is null;
+            if (_activePage == pageKey) return;
 
-                OverviewHost.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease });
-                OverviewScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, 0.96, dur) { EasingFunction = ease });
-                OverviewScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1, 0.96, dur) { EasingFunction = ease });
+            _navGeneration++;
+            var oldIndex = _activePage is null ? -1 : Array.FindIndex(SubPages, p => p.Key == _activePage);
+            var newIndex = Array.FindIndex(SubPages, p => p.Key == pageKey);
+            _activePage = pageKey;
 
-                SheetHost.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(240)) { EasingFunction = ease });
-                SheetTranslate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(28, 0, dur) { EasingFunction = SelectorMotion.StandardEase });
-                SheetScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.95, 1, dur) { EasingFunction = SelectorMotion.StandardEase });
-                SheetScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.95, 1, dur) { EasingFunction = SelectorMotion.StandardEase });
-            }
-            else
+            ShowOnlySubpage(pageKey);
+            RebuildStackEdgeTabs(pageKey);
+            SheetHost.IsHitTestVisible = true;
+
+            if (wasOnOverview)
             {
-                OverviewHost.Opacity = 0;
-                SheetHost.Opacity = 1;
+                SheetHost.Visibility = Visibility.Visible;
+                if (SelectorMotion.Enabled)
+                {
+                    var dur = SelectorMotion.PageTransitionDuration;
+                    var ease = SelectorMotion.CubicOutEase;
+
+                    OverviewHost.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease });
+                    OverviewScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, 0.96, dur) { EasingFunction = ease });
+                    OverviewScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1, 0.96, dur) { EasingFunction = ease });
+
+                    SheetHost.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(240)) { EasingFunction = ease });
+                    SheetTranslate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(28, 0, dur) { EasingFunction = SelectorMotion.StandardEase });
+                    SheetScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.95, 1, dur) { EasingFunction = SelectorMotion.StandardEase });
+                    SheetScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.95, 1, dur) { EasingFunction = SelectorMotion.StandardEase });
+                }
+                else
+                {
+                    OverviewHost.Opacity = 0;
+                    SheetHost.Opacity = 1;
+                }
+                OverviewHost.IsHitTestVisible = false;
             }
-            OverviewHost.IsHitTestVisible = false;
+            else if (SelectorMotion.Enabled)
+            {
+                // Card-swap glide when jumping between subpages via bottom peeking edges
+                var fromX = newIndex > oldIndex ? 36.0 : -36.0;
+                SheetPagesContainer.BeginAnimation(OpacityProperty, new DoubleAnimation(0.35, 1, TimeSpan.FromMilliseconds(220)) { EasingFunction = SelectorMotion.StandardEase });
+                SheetSwapTranslate.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(fromX, 0, TimeSpan.FromMilliseconds(280)) { EasingFunction = SelectorMotion.StandardEase });
+            }
         }
-        else if (SelectorMotion.Enabled)
+        catch (Exception ex)
         {
-            // Card-swap glide when jumping between subpages via bottom peeking edges
-            var fromX = newIndex > oldIndex ? 36.0 : -36.0;
-            SheetPagesContainer.BeginAnimation(OpacityProperty, new DoubleAnimation(0.35, 1, TimeSpan.FromMilliseconds(220)) { EasingFunction = SelectorMotion.StandardEase });
-            SheetSwapTranslate.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(fromX, 0, TimeSpan.FromMilliseconds(280)) { EasingFunction = SelectorMotion.StandardEase });
+            _diagnostics.Write($"[错误] 切换设置页面「{pageKey}」失败: {ex}");
         }
     }
 
@@ -461,6 +468,11 @@ public partial class SettingsWindow : Window
         SelectListBoxByTag(PopupSpeedSegmented, s.ToolbarPopupSpeed.ToString());
         PopupDurationSlider.Value = popupMs;
         PopupDurationValueText.Text = popupMs == 0 ? "0 ms" : $"{popupMs} ms";
+        var gapPx = ThemeResolver.ClampSelectionGapPx(s.ToolbarSelectionGapPx);
+        SelectionGapSlider.Value = gapPx;
+        SelectionGapValueText.Text = $"{gapPx} px";
+        SelectListBoxByTag(ToolbarPlacementSegmented, s.ToolbarPlacement.ToString());
+        RefreshAppPlacementChips();
 
         var effectiveName = _themeService.IsDarkEffective ? "深色模式" : "浅色模式";
         EffectiveThemeHintText.Text = _themeService.CurrentPreference == ToolbarTheme.System
@@ -763,6 +775,337 @@ public partial class SettingsWindow : Window
     private void OnReplayPopupPreviewClick(object sender, RoutedEventArgs e)
     {
         PlayPreviewEntranceAnimation(_themeService.CurrentPopupDurationMs);
+    }
+
+    private bool _isPickingWindow;
+
+    // Shared window-picker state for the two process-list settings cards.
+    private bool _isPickingList;
+    private Border? _activeListPicker;
+    private TextBox? _activeListTarget;
+    private TextBlock? _activeListHint;
+
+    private void OnSelectionGapChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_suppressEvents || SelectionGapValueText is null) return;
+        var gapPx = ThemeResolver.ClampSelectionGapPx((int)Math.Round(e.NewValue));
+        SelectionGapValueText.Text = $"{gapPx} px";
+        _settingsService.Settings.ToolbarSelectionGapPx = gapPx;
+        _settingsService.Save();
+        _themeService.NotifyToolbarAppearanceChanged();
+    }
+
+    private void OnSelectionGapValueMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2)
+        {
+            _suppressEvents = true;
+            SelectionGapSlider.Value = ThemeResolver.DefaultSelectionGapPx;
+            SelectionGapValueText.Text = $"{ThemeResolver.DefaultSelectionGapPx} px";
+            _suppressEvents = false;
+            _settingsService.Settings.ToolbarSelectionGapPx = ThemeResolver.DefaultSelectionGapPx;
+            _settingsService.Save();
+            _themeService.NotifyToolbarAppearanceChanged();
+            e.Handled = true;
+        }
+    }
+
+    private void OnWindowPickerMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        StopListPicker();
+        _isPickingWindow = true;
+        WindowPickerTarget.Opacity = 0.45;
+        WindowPickerTarget.CaptureMouse();
+        Mouse.OverrideCursor = Cursors.Cross;
+        WindowPickerHintText.Text = "拖拽准星到目标窗口上松开…";
+        e.Handled = true;
+    }
+
+    private void OnWindowPickerMouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_isPickingWindow) return;
+        if (Native.Win32Interop.TryGetProcessNameAtCursor(out var procName, Environment.ProcessId))
+        {
+            var normalized = AppSettings.NormalizeProcessName(procName);
+            AppPlacementProcessBox.Text = normalized;
+            WindowPickerHintText.Text = $"已瞄准窗口：{normalized}（松开确认）";
+        }
+    }
+
+    private void OnWindowPickerMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isPickingWindow) return;
+        if (Native.Win32Interop.TryGetProcessNameAtCursor(out var procName, Environment.ProcessId))
+        {
+            AppPlacementProcessBox.Text = AppSettings.NormalizeProcessName(procName);
+        }
+        StopWindowPicker();
+        e.Handled = true;
+    }
+
+    private void OnWindowPickerLostCapture(object sender, MouseEventArgs e)
+    {
+        StopWindowPicker();
+    }
+
+    private void StopWindowPicker()
+    {
+        if (!_isPickingWindow) return;
+        _isPickingWindow = false;
+        WindowPickerTarget.Opacity = 1.0;
+        if (WindowPickerTarget.IsMouseCaptured)
+        {
+            WindowPickerTarget.ReleaseMouseCapture();
+        }
+        Mouse.OverrideCursor = null;
+        WindowPickerHintText.Text = string.IsNullOrWhiteSpace(AppPlacementProcessBox.Text)
+            ? "提示：按住左侧准星拖拽到目标窗口上松开，自动填入进程名"
+            : $"已识别应用：{AppPlacementProcessBox.Text}，选择方向后点击「添加」即可";
+    }
+
+    private string DefaultListPickerHint(Border? picker) =>
+        picker == ExcludedAppsPickerTarget
+            ? "提示：拖拽准星到目标窗口，自动标记并加入排除列表"
+            : "提示：拖拽准星到目标窗口，自动标记并加入禁回退名单";
+
+    private static bool ContainsProcessMark(string? csv, string processName) =>
+        (csv ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Any(item => string.Equals(AppSettings.NormalizeProcessName(item), processName, StringComparison.OrdinalIgnoreCase));
+
+    private static string AddProcessMark(string? csv, string processName)
+    {
+        var items = (csv ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToList();
+        if (!items.Any(item => string.Equals(AppSettings.NormalizeProcessName(item), processName, StringComparison.OrdinalIgnoreCase)))
+        {
+            items.Add(processName);
+        }
+        return string.Join(", ", items);
+    }
+
+    private void OnListPickerMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not Border picker) return;
+
+        StopWindowPicker();
+        StopListPicker();
+
+        _activeListPicker = picker;
+        if (picker == ExcludedAppsPickerTarget)
+        {
+            _activeListTarget = ExcludedAppsBox;
+            _activeListHint = ExcludedAppsPickerHint;
+        }
+        else
+        {
+            _activeListTarget = ClipboardBlockedAppsBox;
+            _activeListHint = ClipboardBlockedPickerHint;
+        }
+
+        _isPickingList = true;
+        picker.Opacity = 0.45;
+        picker.CaptureMouse();
+        Mouse.OverrideCursor = Cursors.Cross;
+        _activeListHint!.Text = "拖拽准星到目标窗口上松开…";
+        e.Handled = true;
+    }
+
+    private void OnListPickerMouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_isPickingList || _activeListHint is null) return;
+        if (Native.Win32Interop.TryGetProcessNameAtCursor(out var procName, Environment.ProcessId))
+        {
+            var normalized = AppSettings.NormalizeProcessName(procName);
+            _activeListHint.Text = ContainsProcessMark(_activeListTarget?.Text, normalized)
+                ? $"已瞄准：{normalized}（已标记）"
+                : $"已瞄准：{normalized}（松开即标记）";
+        }
+    }
+
+    private void OnListPickerMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isPickingList) return;
+
+        string? finalHint = null;
+        if (Native.Win32Interop.TryGetProcessNameAtCursor(out var procName, Environment.ProcessId))
+        {
+            var normalized = AppSettings.NormalizeProcessName(procName);
+            if (_activeListTarget is { } target)
+            {
+                var alreadyMarked = ContainsProcessMark(target.Text, normalized);
+                target.Text = AddProcessMark(target.Text, normalized);
+                finalHint = alreadyMarked
+                    ? $"已标记项：{normalized}（已存在，未重复添加）"
+                    : $"已标记应用：{normalized}";
+            }
+        }
+
+        StopListPicker(finalHint);
+        e.Handled = true;
+    }
+
+    private void OnListPickerLostCapture(object sender, MouseEventArgs e)
+    {
+        StopListPicker();
+    }
+
+    private void StopListPicker(string? finalHint = null)
+    {
+        if (!_isPickingList) return;
+        _isPickingList = false;
+
+        if (_activeListPicker is { } picker)
+        {
+            picker.Opacity = 1.0;
+            if (picker.IsMouseCaptured) picker.ReleaseMouseCapture();
+        }
+
+        Mouse.OverrideCursor = null;
+        if (_activeListHint is { } hint)
+        {
+            hint.Text = finalHint ?? DefaultListPickerHint(_activeListPicker);
+        }
+
+        _activeListPicker = null;
+        _activeListTarget = null;
+        _activeListHint = null;
+    }
+
+    private void OnToolbarPlacementSegmentedChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressEvents) return;
+        if (ToolbarPlacementSegmented.SelectedItem is ListBoxItem item &&
+            Enum.TryParse<ToolbarPlacement>(item.Tag?.ToString(), out var placement))
+        {
+            _settingsService.Settings.ToolbarPlacement = placement;
+            _settingsService.Save();
+            _themeService.NotifyToolbarAppearanceChanged();
+        }
+    }
+
+    private void OnAddAppPlacementClick(object sender, RoutedEventArgs e)
+    {
+        var proc = AppSettings.NormalizeProcessName(AppPlacementProcessBox.Text);
+        if (string.IsNullOrWhiteSpace(proc))
+        {
+            return;
+        }
+
+        var placement = ToolbarPlacement.Below;
+        if (AppPlacementDirectionSegmented.SelectedItem is ListBoxItem item &&
+            Enum.TryParse<ToolbarPlacement>(item.Tag?.ToString(), out var parsed))
+        {
+            placement = parsed;
+        }
+
+        var map = _settingsService.Settings.AppToolbarPlacements;
+        var existingKey = map.Keys.FirstOrDefault(k => string.Equals(AppSettings.NormalizeProcessName(k), proc, StringComparison.OrdinalIgnoreCase));
+        if (existingKey is not null && !string.Equals(existingKey, proc, StringComparison.Ordinal))
+        {
+            map.Remove(existingKey);
+        }
+
+        map[proc] = placement;
+        AppPlacementProcessBox.Text = string.Empty;
+        _settingsService.Save();
+        RefreshAppPlacementChips();
+    }
+
+    private void RefreshAppPlacementChips()
+    {
+        if (AppPlacementRulesPanel is null) return;
+        AppPlacementRulesPanel.Children.Clear();
+
+        var map = _settingsService.Settings.AppToolbarPlacements;
+        if (map is null || map.Count == 0)
+        {
+            AppPlacementRulesPanel.Children.Add(new TextBlock
+            {
+                Text = "暂无特定应用规则，全部跟随默认弹出位置",
+                FontSize = 11.5,
+                Foreground = TryFindResource("TextSecondaryBrush") as Brush ?? Brushes.Gray,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            return;
+        }
+
+        var subtleBg = TryFindResource("CardBrush") as Brush ?? new SolidColorBrush(Color.FromArgb(24, 128, 128, 128));
+        var borderBrush = TryFindResource("ControlBorderBrush") as Brush ?? new SolidColorBrush(Color.FromArgb(40, 128, 128, 128));
+        var primaryText = TryFindResource("TextPrimaryBrush") as Brush ?? Brushes.Black;
+        var accentText = TryFindResource("AccentTextBrush") as Brush ?? Brushes.DodgerBlue;
+        var secondaryText = TryFindResource("TextSecondaryBrush") as Brush ?? Brushes.Gray;
+
+        foreach (var kv in map.OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            var procKey = kv.Key;
+            var placement = kv.Value;
+
+            var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            row.Children.Add(new TextBlock
+            {
+                Text = procKey,
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = primaryText,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 6, 0)
+            });
+
+            var toggleBtn = new Button
+            {
+                Content = placement == ToolbarPlacement.Below ? "下方" : "上方",
+                FontSize = 11.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = accentText,
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(4, 1, 4, 1),
+                Cursor = Cursors.Hand,
+                ToolTip = "点击切换上方/下方弹出"
+            };
+            toggleBtn.Click += (_, _) =>
+            {
+                _settingsService.Settings.AppToolbarPlacements[procKey] =
+                    placement == ToolbarPlacement.Below ? ToolbarPlacement.Above : ToolbarPlacement.Below;
+                _settingsService.Save();
+                RefreshAppPlacementChips();
+            };
+            row.Children.Add(toggleBtn);
+
+            var removeBtn = new Button
+            {
+                Content = "×",
+                FontSize = 13,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = secondaryText,
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(5, 0, 2, 1),
+                Cursor = Cursors.Hand,
+                ToolTip = "移除此应用规则"
+            };
+            removeBtn.Click += (_, _) =>
+            {
+                _settingsService.Settings.AppToolbarPlacements.Remove(procKey);
+                _settingsService.Save();
+                RefreshAppPlacementChips();
+            };
+            row.Children.Add(removeBtn);
+
+            var chip = new Border
+            {
+                Background = subtleBg,
+                BorderBrush = borderBrush,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(8, 3, 6, 3),
+                Margin = new Thickness(6, 4, 0, 0),
+                Child = row
+            };
+            AppPlacementRulesPanel.Children.Add(chip);
+        }
     }
 
     private void PlayPreviewEntranceAnimation(int durationMs)

@@ -88,13 +88,15 @@ public sealed class ToolbarCoordinator : IDisposable
         _hookService = new GlobalInputHookService(
             pt => _toolbar.IsScreenPointInside(pt),
             () => _settingsService.Settings,
-            msg => _diagnostics.Write(msg));
+            msg => _diagnostics.Write(msg),
+            () => _toolbar.GetHitRectSummary());
 
         clipboardGuard.SetSyntheticInputSuppression = suppress => _hookService.SuppressKeyboardDismiss = suppress;
 
         _hookService.SelectionGestureCompleted += OnSelectionGestureCompleted;
         _hookService.DismissRequested += OnDismissRequested;
         _hookService.DragStarted += (_, _) => _captureService.PreWakeForegroundWindow();
+        _hookService.ToolbarClickFallbackRequested += OnToolbarClickFallbackRequested;
     }
 
     public void Start() => _hookService.Start();
@@ -261,6 +263,22 @@ public sealed class ToolbarCoordinator : IDisposable
         }, token);
     }
 
+    private void OnToolbarClickFallbackRequested(object? sender, ScreenPoint pt)
+    {
+        Application.Current?.Dispatcher.InvokeAsync(async () =>
+        {
+            await Task.Delay(25);
+            if (_toolbar.TryInvokeFallbackClickAtScreenPoint(pt, out var actionName, out var failReason))
+            {
+                _diagnostics.Write($"浮窗钩子兜底触发「{actionName}」");
+            }
+            else if (!string.IsNullOrEmpty(failReason))
+            {
+                _diagnostics.Write($"浮窗钩子兜底未触发 ({pt.X},{pt.Y}): {failReason}");
+            }
+        });
+    }
+
     private void OnDismissRequested(object? sender, DismissEventArgs e)
     {
         // Ignore out-of-order ThreadPool dismiss events that originated BEFORE a newer mouse-up selection gesture
@@ -313,6 +331,13 @@ public sealed class ToolbarCoordinator : IDisposable
             var cmd = (plugin.Action.BuiltinCommand ?? string.Empty).Trim().ToLowerInvariant();
             return cmd is "copy" or "cut" or "paste";
         }
+        if (plugin.Kind == PluginKind.JavaScript &&
+            !string.IsNullOrWhiteSpace(plugin.Action.JavaScriptCode) &&
+            plugin.Action.JavaScriptCode.Contains("popclip.pressKey", StringComparison.Ordinal) &&
+            !plugin.Action.JavaScriptCode.Contains("popclip.input", StringComparison.Ordinal))
+        {
+            return true;
+        }
         return plugin.Id.Equals("com.pilotmoon.popclip.extension.select-all", StringComparison.OrdinalIgnoreCase);
     }
 
@@ -320,6 +345,7 @@ public sealed class ToolbarCoordinator : IDisposable
     {
         if (Interlocked.Exchange(ref _isExecutingAction, 1) != 0)
         {
+            _diagnostics.Write($"跳过动作「{matched.Plugin.Name}」：上一个动作仍在执行中");
             return;
         }
 
@@ -328,10 +354,19 @@ public sealed class ToolbarCoordinator : IDisposable
             var context = _currentContext;
             if (context is null)
             {
+                _diagnostics.Write($"跳过动作「{matched.Plugin.Name}」：当前上下文为空");
                 return;
             }
 
-            _toolbar.HideToolbar();
+            _diagnostics.Write($"触发浮窗动作「{matched.Plugin.Name}」[{context.ProcessName}] (来源={context.Source})");
+            _toolbar.HideToolbar(immediate: true);
+
+            if (context.WindowHandle != IntPtr.Zero &&
+                Win32Interop.GetForegroundWindow() != context.WindowHandle)
+            {
+                Win32Interop.SetForegroundWindow(context.WindowHandle);
+                await Task.Delay(15);
+            }
 
             if (matched.Plugin.Id == DynamicInstallPopClipId)
             {
@@ -391,6 +426,7 @@ public sealed class ToolbarCoordinator : IDisposable
 
     public void Dispose()
     {
+        _hookService.ToolbarClickFallbackRequested -= OnToolbarClickFallbackRequested;
         _themeService.ToolbarAppearanceChanged -= OnAppearanceChanged;
         _pendingCaptureCts?.Cancel();
         _pendingCaptureCts?.Dispose();
